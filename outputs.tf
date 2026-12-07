@@ -1,7 +1,5 @@
-# TEMPLATE: always output id, name and the whole resource; add outputs that
-# callers commonly need, such as principal_id here.
 output "id" {
-  description = "ID of the identity."
+  description = "Resource ID of the identity, for the `identity` blocks of other resources."
   value       = azurerm_user_assigned_identity.this.id
 }
 
@@ -16,13 +14,23 @@ output "principal_id" {
 }
 
 output "client_id" {
-  description = "Client ID of the identity, for applications that authenticate with it."
+  description = "Client ID of the identity, for workloads that sign in as it, such as `AZURE_CLIENT_ID` in GitHub Actions or a Kubernetes service account annotation."
   value       = azurerm_user_assigned_identity.this.client_id
+}
+
+output "tenant_id" {
+  description = "ID of the Microsoft Entra tenant of the identity."
+  value       = azurerm_user_assigned_identity.this.tenant_id
 }
 
 output "resource" {
   description = "The whole `azurerm_user_assigned_identity` resource, for attributes without a dedicated output."
   value       = azurerm_user_assigned_identity.this
+}
+
+output "federated_identity_credential_ids" {
+  description = "IDs of the federated identity credentials, by the keys of `federated_identity_credentials`."
+  value       = { for key, credential in azurerm_federated_identity_credential.this : key => credential.id }
 }
 
 output "role_assignment_ids" {

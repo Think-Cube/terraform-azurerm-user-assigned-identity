@@ -1,5 +1,3 @@
-# TEMPLATE: keep a run for the defaults, one for every optional feature and one
-# for every validation rule.
 mock_provider "azurerm" {}
 
 variables {
@@ -17,8 +15,48 @@ run "defaults" {
   }
 
   assert {
-    condition     = length(azurerm_management_lock.this) == 0 && length(azurerm_role_assignment.this) == 0
-    error_message = "No lock or role assignment may be created by default."
+    condition     = azurerm_user_assigned_identity.this.isolation_scope == null
+    error_message = "The identity must keep the global scope by default."
+  }
+
+  assert {
+    condition     = length(azurerm_federated_identity_credential.this) == 0 && length(azurerm_management_lock.this) == 0 && length(azurerm_role_assignment.this) == 0
+    error_message = "No credential, lock or role assignment may be created by default."
+  }
+}
+
+run "federated_identity_credentials" {
+  command = plan
+
+  variables {
+    isolation_scope = "Regional"
+    federated_identity_credentials = {
+      github-production = {
+        issuer  = "https://token.actions.githubusercontent.com"
+        subject = "repo:Think-Cube/app:environment:production"
+      }
+      aks = {
+        name     = "aks-app-weu"
+        issuer   = "https://westeurope.oic.prod-aks.azure.com/00000000-0000-0000-0000-000000000000/00000000-0000-0000-0000-000000000000/"
+        subject  = "system:serviceaccount:app:app"
+        audience = "api://AzureADTokenExchange"
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_user_assigned_identity.this.isolation_scope == "Regional"
+    error_message = "The isolation scope must be applied."
+  }
+
+  assert {
+    condition     = azurerm_federated_identity_credential.this["github-production"].name == "github-production" && one(azurerm_federated_identity_credential.this["github-production"].audience) == "api://AzureADTokenExchange"
+    error_message = "A credential must be named after its key and use the Entra ID audience by default."
+  }
+
+  assert {
+    condition     = azurerm_federated_identity_credential.this["aks"].name == "aks-app-weu" && azurerm_federated_identity_credential.this["aks"].subject == "system:serviceaccount:app:app"
+    error_message = "A credential must use the given name and subject."
   }
 }
 
@@ -55,6 +93,46 @@ run "rejects_invalid_name" {
   }
 
   expect_failures = [var.name]
+}
+
+run "rejects_invalid_isolation_scope" {
+  command = plan
+
+  variables {
+    isolation_scope = "Global"
+  }
+
+  expect_failures = [var.isolation_scope]
+}
+
+run "rejects_http_issuer" {
+  command = plan
+
+  variables {
+    federated_identity_credentials = {
+      insecure = {
+        issuer  = "http://issuer.example.com"
+        subject = "workload"
+      }
+    }
+  }
+
+  expect_failures = [var.federated_identity_credentials]
+}
+
+run "rejects_invalid_credential_name" {
+  command = plan
+
+  variables {
+    federated_identity_credentials = {
+      "x" = {
+        issuer  = "https://token.actions.githubusercontent.com"
+        subject = "repo:Think-Cube/app:ref:refs/heads/main"
+      }
+    }
+  }
+
+  expect_failures = [var.federated_identity_credentials]
 }
 
 run "rejects_invalid_lock" {

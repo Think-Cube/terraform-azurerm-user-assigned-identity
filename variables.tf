@@ -1,6 +1,3 @@
-# TEMPLATE: name, resource_group_name, location, tags, lock and role_assignments
-# are the interface every Think-Cube module shares. Add resource-specific
-# variables after them.
 variable "name" {
   description = "Name of the user-assigned identity. Changing it creates a new identity."
   type        = string
@@ -29,6 +26,53 @@ variable "tags" {
   type        = map(string)
   default     = {}
   nullable    = false
+}
+
+variable "isolation_scope" {
+  description = "`Regional` keeps the identity's data in its region, for data residency requirements; `null` for the default global scope. Changing it creates a new identity."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.isolation_scope == null || var.isolation_scope == "Regional"
+    error_message = "isolation_scope must be Regional or null."
+  }
+}
+
+variable "federated_identity_credentials" {
+  description = <<-EOT
+    Federated identity credentials that let external workloads sign in as the identity without secrets, keyed by any name that stays stable:
+    - `name`: credential name; defaults to the key.
+    - `issuer`: OIDC issuer, such as `https://token.actions.githubusercontent.com` for GitHub Actions or the OIDC issuer URL of an AKS cluster.
+    - `subject`: workload the token must belong to, such as `repo:Think-Cube/app:environment:production` or `system:serviceaccount:<namespace>:<service account>`.
+    - `audience`: defaults to `api://AzureADTokenExchange`.
+  EOT
+  type = map(object({
+    name     = optional(string)
+    issuer   = string
+    subject  = string
+    audience = optional(string, "api://AzureADTokenExchange")
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = length(var.federated_identity_credentials) <= 20
+    error_message = "An identity takes at most 20 federated identity credentials."
+  }
+
+  validation {
+    condition = alltrue([
+      for key, credential in var.federated_identity_credentials :
+      can(regex("^[a-zA-Z0-9][-a-zA-Z0-9_]{2,119}$", coalesce(credential.name, key)))
+    ])
+    error_message = "A credential name must be 3-120 letters, digits, hyphens or underscores, starting with a letter or digit."
+  }
+
+  validation {
+    condition     = alltrue([for credential in values(var.federated_identity_credentials) : startswith(credential.issuer, "https://")])
+    error_message = "A credential issuer must be an https:// URL."
+  }
 }
 
 variable "lock" {
