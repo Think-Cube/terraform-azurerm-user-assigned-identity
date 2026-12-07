@@ -14,18 +14,18 @@ provider "azurerm" {
 }
 
 module "resource_group" {
-  source = "git::https://github.com/Think-Cube/terraform-azurerm-resource-group.git?ref=v1.0.0"
+  source = "git::https://github.com/Think-Cube/terraform-azurerm-resource-group.git?ref=v1.0.1"
 
-  name     = "rg-example-weu"
+  name     = "rg-identity-weu"
   location = var.location
 }
 
 module "identity" {
   # Outside this repository:
-  # source = "git::https://github.com/Think-Cube/terraform-azurerm-<name>.git?ref=v1.0.0"
+  # source = "git::https://github.com/Think-Cube/terraform-azurerm-user-assigned-identity.git?ref=v1.0.0"
   source = "../.."
 
-  name                = "id-example-weu"
+  name                = "id-app-weu"
   resource_group_name = module.resource_group.name
   location            = var.location
 }
